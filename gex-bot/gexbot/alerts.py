@@ -25,6 +25,29 @@ def arrow(flag) -> str:
     return "" if flag is None else ("↑" if flag else "↓")
 
 
+def tv_paste(s: Snapshot) -> str:
+    """One string for the indicator's 'GEX Paste' input: call wall, put wall, flip (0 = none)."""
+    lv = s.levels
+    cw = f"{lv.call_wall:g}" if lv.call_wall else "0"
+    pw = f"{lv.put_wall:g}" if lv.put_wall else "0"
+    fl = f"{lv.flip:.2f}" if lv.flip else "0"
+    return f"{cw},{pw},{fl}"
+
+
+def format_open(snaps: list[Snapshot]) -> str:
+    """Compact opening-bell post: just the levels, plus the paste line for TradingView."""
+    lines = ["🔔 Opening levels (long-press a TV paste line to copy it)"]
+    for s in snaps:
+        lv = s.levels
+        lines += [
+            "",
+            f"{s.symbol} ${s.spot:.2f}  gamma {lv.regime.upper()} ({money(lv.net_gex)} per 1%)",
+            f"Call wall {p(lv.call_wall, 0)} | Put wall {p(lv.put_wall, 0)} | Flip {p(lv.flip)}",
+            f"TV paste: {tv_paste(s)}",
+        ]
+    return "\n".join(lines)
+
+
 def format_snapshot(s: Snapshot, header: str | None = None) -> str:
     r, lv, ind = s.read, s.levels, s.ind
     regime = ("POSITIVE → moves get absorbed" if lv.regime == "positive"
@@ -49,6 +72,7 @@ def format_snapshot(s: Snapshot, header: str | None = None) -> str:
         verb = "Long" if r.bias == "LONG" else "Short"
         lines.append(f"{verb} zone {p(r.entry)} | stop {p(r.stop)} | T1 {p(r.t1)}{t2}")
     lines.append(r.playbook)
+    lines.append(f"TV paste: {tv_paste(s)}")
     if s.warnings:
         lines.append("⚠️ " + "; ".join(s.warnings))
     return "\n".join(lines)

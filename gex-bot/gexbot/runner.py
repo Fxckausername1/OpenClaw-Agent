@@ -5,7 +5,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from .alerts import Telegram, format_snapshot
+from .alerts import Telegram, format_open, format_snapshot
 from .analysis import Snapshot, analyze
 from .bars import SpotBars, YahooBars
 from .theta import ThetaClient, ThetaError
@@ -28,6 +28,7 @@ class Bot:
         self.last: dict[str, Snapshot] = {}
         self.cooldowns: dict[tuple[str, str], datetime] = {}
         self.morning_sent_on = None
+        self.open_sent_on = None
         self.last_summary: datetime | None = None
         self.theta_down_since: datetime | None = None
         self.wall_armed: dict[tuple[str, str], bool] = {}
@@ -66,6 +67,11 @@ class Bot:
                 if kind == "bias" or self._cooldown_ok(sym, kind, now):
                     self.tg.send(format_snapshot(s, header=f"⚡ {text}"))
             self.last[sym] = s
+
+        ot = a.get("open_levels_time", "09:31")
+        if ot and snaps and self.open_sent_on != now.date() and now.time() >= parse_hhmm(ot):
+            self.open_sent_on = now.date()
+            self.tg.send(format_open(list(snaps.values())))
 
         mt = parse_hhmm(a.get("morning_levels_time", "09:46"))
         if snaps and self.morning_sent_on != now.date() and now.time() >= mt:

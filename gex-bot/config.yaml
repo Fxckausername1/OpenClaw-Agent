@@ -34,7 +34,8 @@ bias:
   target_atr: 1.0       # T1 distance in 5m ATRs
 
 alerts:
-  morning_levels_time: "09:46"   # ET, after the opening range is set
+  open_levels_time: "09:31"      # ET, GEX levels + TradingView paste line at the bell ("" = off)
+  morning_levels_time: "09:46"   # ET, full read after the opening range is set
   on_bias_change: true
   bias_confirm_polls: 3          # bias must hold this many polls in a row before it alerts
   on_flip_cross: true

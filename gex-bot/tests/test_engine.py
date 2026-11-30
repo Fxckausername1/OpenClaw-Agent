@@ -111,3 +111,16 @@ def test_mock_end_to_end_and_alert_logic():
     bot.confirmed_bias["SPY"] = "CHOP"
     results = [bot.confirm_bias("SPY", "LONG") for _ in range(need)]
     assert results[:-1] == [None] * (need - 1) and results[-1] == ("CHOP", "LONG")
+
+
+def test_tv_paste_and_opening_post():
+    from gexbot.alerts import format_open, format_snapshot, tv_paste
+    clock = mock_now
+    theta = MockTheta(clock)
+    bot = Bot(CFG, {}, theta=theta, bars=MockBars(theta, clock), clock=clock)
+    s = bot.snapshot("QQQ", clock())
+    parts = tv_paste(s).split(",")
+    assert len(parts) == 3 and all(float(x) >= 0 for x in parts)
+    assert float(parts[0]) == s.levels.call_wall and float(parts[1]) == s.levels.put_wall
+    assert "TV paste: " + tv_paste(s) in format_snapshot(s)
+    assert "TV paste: " + tv_paste(s) in format_open([s])
