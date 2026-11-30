@@ -1,0 +1,8 @@
+.env
+creds.txt
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.last_failed
+*.log
