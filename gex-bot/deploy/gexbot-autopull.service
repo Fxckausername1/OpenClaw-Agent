@@ -1,0 +1,6 @@
+[Unit]
+Description=Pull gex-bot from GitHub, test, and restart if changed
+
+[Service]
+Type=oneshot
+ExecStart=__REPO__/deploy/autopull.sh __REPO__ __USER__

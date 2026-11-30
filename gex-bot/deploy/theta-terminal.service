@@ -1,0 +1,14 @@
+[Unit]
+Description=Theta Terminal v3 (ThetaData local API on 127.0.0.1:25503)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__THETA__
+ExecStart=/usr/bin/java -Xmx1g -jar ThetaTerminalv3.jar
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

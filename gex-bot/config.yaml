@@ -1,0 +1,49 @@
+# GEX Scalper config. Edit this file from your phone (Claude Code) and push.
+# The server pulls changes within a minute and restarts the bot.
+
+symbols: [SPY, QQQ, IWM]
+
+# How often to recalc during market hours (seconds)
+poll_seconds: 60
+
+theta:
+  base_url: http://127.0.0.1:25503/v3   # Theta Terminal v3 running on the server
+  timeout_seconds: 20
+  max_dte: 7          # include expirations up to 7 calendar days out
+  strike_range: 40    # strikes above/below spot to pull
+  iv_source: mid      # mid = solve IV from bid/ask mid (most reliable); theta = use ThetaData's implied_vol
+
+gex:
+  rate: 0.04          # risk-free rate for Black-Scholes
+  min_t_minutes: 30   # floor on time-to-expiry so 0DTE gamma doesn't blow up near the close
+  flip_search_pct: 5  # look for the gamma flip within +/- this % of spot
+
+bars:
+  source: yahoo       # yahoo (free, ATR/VWAP/EMA) or spot (build bars from ThetaData spot only, no VWAP)
+  intraday_interval: 5m
+  opening_range_minutes: 15
+  atr_period: 14
+  ema_fast: 9
+  ema_slow: 21
+
+bias:
+  long_threshold: 2.5
+  short_threshold: -2.5
+  wall_touch_atr: 0.5   # "at the wall" = within this many 5m ATRs
+  stop_atr: 0.5         # suggested stop distance in 5m ATRs
+  target_atr: 1.0       # T1 distance in 5m ATRs
+
+alerts:
+  open_levels_time: "09:31"      # ET, GEX levels + TradingView paste line at the bell ("" = off)
+  morning_levels_time: "09:46"   # ET, full read after the opening range is set
+  on_bias_change: true
+  bias_confirm_polls: 3          # bias must hold this many polls in a row before it alerts
+  on_flip_cross: true
+  on_wall_touch: true
+  on_vwap_cross: false           # noisy, off by default
+  cooldown_minutes: 15           # per symbol, per alert type
+  summary_every_minutes: 0       # 0 = off; e.g. 30 for a summary every 30 min
+
+telegram:
+  enabled: true                  # token + chat id live in .env, never in this file
+  listen_for_commands: true      # /levels, /levels SPY, /status, /help

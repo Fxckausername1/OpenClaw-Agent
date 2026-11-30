@@ -1,0 +1,15 @@
+[Unit]
+Description=GEX scalper bot (SPY/QQQ/IWM levels to Telegram)
+After=theta-terminal.service network-online.target
+Wants=theta-terminal.service
+
+[Service]
+User=__USER__
+WorkingDirectory=__REPO__
+ExecStart=__REPO__/venv/bin/python -m gexbot run
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
