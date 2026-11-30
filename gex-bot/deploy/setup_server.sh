@@ -15,8 +15,8 @@ echo "==> Theta Terminal v3"
 mkdir -p "$THETA_DIR"
 curl -fL -o "$THETA_DIR/ThetaTerminalv3.jar" https://downloads.thetadata.us/ThetaTerminalv3.jar
 if [ ! -f "$THETA_DIR/creds.txt" ]; then
-  read -rp "ThetaData email: " TD_EMAIL
-  read -rsp "ThetaData password: " TD_PASS; echo
+  read -rp "ThetaData email: " TD_EMAIL < /dev/tty
+  read -rsp "ThetaData password: " TD_PASS < /dev/tty; echo
   printf '%s\n%s\n' "$TD_EMAIL" "$TD_PASS" > "$THETA_DIR/creds.txt"
   chmod 600 "$THETA_DIR/creds.txt"
 fi
@@ -29,8 +29,8 @@ python3 -m venv venv
 if [ ! -f .env ]; then
   cp .env.example .env
   chmod 600 .env
-  read -rp "Telegram bot token (blank to skip): " TG_TOKEN
-  read -rp "Telegram chat id (blank to skip): " TG_CHAT
+  read -rp "Telegram bot token (blank to skip): " TG_TOKEN < /dev/tty
+  read -rp "Telegram chat id (blank to skip): " TG_CHAT < /dev/tty
   sed -i "s#^TELEGRAM_BOT_TOKEN=.*#TELEGRAM_BOT_TOKEN=$TG_TOKEN#; s#^TELEGRAM_CHAT_ID=.*#TELEGRAM_CHAT_ID=$TG_CHAT#" .env
 fi
 chmod +x deploy/autopull.sh

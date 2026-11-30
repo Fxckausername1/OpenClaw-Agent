@@ -33,38 +33,24 @@ Alerts fire when: the morning levels post at 9:46, a bias change holds for 3 pol
 
 ---
 
-## One-time setup (about 15 minutes)
+## Setup (about 10 minutes)
 
-**1. Server.** Get an Ubuntu 22.04 or 24.04 box with at least 2 GB RAM (DigitalOcean, etc.).
-The bot and Theta Terminal both run there. Run Theta Terminal on this server only; don't
-log into another Theta Terminal somewhere else at the same time.
+**1. Server.** Any Ubuntu 22.04 or 24.04 box with 2 GB of RAM. Run Theta Terminal only
+on this box, not on another machine at the same time.
 
-**2. Telegram bot.** In Telegram, message **@BotFather** → `/newbot` → copy the token.
-Send your new bot any message, then open
-`https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `"chat":{"id": ...}`.
+**2. Telegram.** Your old OpenClaw bot token works, since that server is gone: @BotFather →
+`/mybots` → your bot → **API Token**. You can also make a new one with `/newbot`. Send the bot
+any message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy
+`"chat":{"id": ...}`.
 
-**3. Clone and install** (SSH into the server):
+**3. Install: one command** (SSH into the server and paste it):
 ```bash
-git clone https://github.com/Fxckausername1/OpenClaw-Agent.git ~/OpenClaw-Agent
-cd ~/OpenClaw-Agent/gex-bot && bash deploy/setup_server.sh
+curl -fsSL https://raw.githubusercontent.com/Fxckausername1/OpenClaw-Agent/main/gex-bot/deploy/install.sh | bash
 ```
-The script installs Java 21 and Theta Terminal v3, asks for your ThetaData login and
-Telegram token, then starts three services:
-- `theta-terminal`: ThetaData's local API
-- `gexbot`: the alert loop
-- `gexbot-autopull`: pulls from GitHub every minute, runs the tests, restarts the bot. If the tests fail, the old version keeps running and you get a Telegram message.
-
-The bot lives in the `gex-bot/` folder of OpenClaw-Agent. Commits elsewhere in the repo
-don't restart it. **The repo is public:** secrets stay in `.env` and `creds.txt` on the
-server, and both are git-ignored.
-
-**Push access from the server** (only needed for option B below):
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ""
-cat ~/.ssh/id_ed25519.pub
-git -C ~/OpenClaw-Agent remote set-url origin git@github.com:Fxckausername1/OpenClaw-Agent.git
-```
-In GitHub, go to the repo → Settings → Deploy keys → Add, paste the key and check **Allow write access**.
+It asks for your ThetaData email and password plus the Telegram token and chat id. Then
+it installs Java 21 and Theta Terminal v3, and starts the bot plus a job that pulls your
+GitHub changes every minute. Changes only go live if the tests pass. Commits elsewhere in
+OpenClaw-Agent don't touch the bot.
 
 ---
 
@@ -82,7 +68,9 @@ claude mcp add --transport sse ThetaData http://localhost:25503/mcp/sse
 tmux new -s claude 'cd ~/OpenClaw-Agent/gex-bot && claude remote-control --name gex-bot'
 ```
 Then in the Claude app → **Code**, open **gex-bot** (it shows a green dot when it's online).
-That session runs on the server, so it can query ThetaData live through the MCP and check changes against real chains.
+That session runs on the server, so it can pull live ThetaData through the MCP. Use it to
+ask about the data or test ideas against real chains. Make code changes through A so
+they go through GitHub.
 
 ---
 

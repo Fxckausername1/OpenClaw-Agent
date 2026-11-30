@@ -1,4 +1,4 @@
-# gex-bot (folder inside the public OpenClaw-Agent repo)
+# gex-bot (folder inside the OpenClaw-Agent repo)
 
 HEFF's scalping levels bot for SPY / QQQ / IWM. Pulls option data from ThetaData (Options
 Standard, **no stock subscription**), computes GEX levels + ATR/VWAP/EMA, scores a direction,
@@ -24,7 +24,7 @@ them in plain words.
 ## Rules
 - Run `python -m pytest -q` and `python -m gexbot once --mock` before every push.
   The server auto-deploys `main` within a minute, but only if tests pass.
-- Never commit `.env`, `creds.txt`, tokens, or passwords. This repo is PUBLIC.
+- Keep `.env` and `creds.txt` out of git (already git-ignored) so logins stay on the server.
 - Run commands from this `gex-bot/` folder. The server only redeploys when files here change.
 - No order placement. This bot only reads data and alerts.
 - `python -m gexbot simulate` replays a fake day to check alert volume after alert changes.
