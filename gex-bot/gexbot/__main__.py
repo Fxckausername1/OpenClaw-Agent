@@ -25,6 +25,7 @@ def main(argv=None):
     ap.add_argument("symbols", nargs="*")
     ap.add_argument("--mock", action="store_true", help="fake data, no terminal needed")
     ap.add_argument("--send", action="store_true", help="send 'once' output to Telegram")
+    ap.add_argument("--range-day", action="store_true", help="simulate: a choppy range day instead of a random walk")
     ap.add_argument("--config", default=None)
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
@@ -36,7 +37,7 @@ def main(argv=None):
         cfg["symbols"] = [s.upper() for s in a.symbols]
 
     if a.command == "simulate":
-        return simulate(cfg)
+        return simulate(cfg, range_day=a.range_day)
     if a.command == "notify":
         Telegram(env.get("TELEGRAM_BOT_TOKEN"), env.get("TELEGRAM_CHAT_ID")).send(" ".join(a.symbols))
         return 0
@@ -89,13 +90,13 @@ def check(bot: Bot, env: dict) -> int:
     return 0 if ok else 1
 
 
-def simulate(cfg: dict) -> int:
+def simulate(cfg: dict, range_day: bool = False) -> int:
     """Fake session 9:30-16:00, one tick per minute, alerts printed instead of sent."""
     from .mock import MockBars, MockTheta, mock_now
     day = mock_now().date()
     t = {"now": datetime.combine(day, time(9, 31), tzinfo=ET)}
     clock = lambda: t["now"]  # noqa: E731
-    theta = MockTheta(clock)
+    theta = MockTheta(clock, range_day=range_day)
     bot = Bot(cfg, {}, theta=theta, bars=MockBars(theta, clock), clock=clock)
     end = datetime.combine(day, time(16, 0), tzinfo=ET)
     while t["now"] < end:

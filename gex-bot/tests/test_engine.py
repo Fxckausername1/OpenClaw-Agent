@@ -120,7 +120,66 @@ def test_tv_paste_and_opening_post():
     bot = Bot(CFG, {}, theta=theta, bars=MockBars(theta, clock), clock=clock)
     s = bot.snapshot("QQQ", clock())
     parts = tv_paste(s).split(",")
-    assert len(parts) == 3 and all(float(x) >= 0 for x in parts)
+    assert len(parts) == 4 and parts[3] in ("1", "-1")
     assert float(parts[0]) == s.levels.call_wall and float(parts[1]) == s.levels.put_wall
     assert "TV paste: " + tv_paste(s) in format_snapshot(s)
     assert "TV paste: " + tv_paste(s) in format_open([s])
+
+
+def _levels(**kw):
+    from gexbot.gex import GexLevels
+    base = dict(net_gex=5e8, net_gex_0dte=1e8, regime="positive", flip=505.0, call_wall=525.0, put_wall=510.0,
+                call_wall_0dte=None, put_wall_0dte=None, magnet=515.0, expected_move=3.0, em_expiry="x")
+    base.update(kw)
+    return GexLevels(**base)
+
+
+def _ind(bar, er=0.2, **kw):
+    from gexbot.bars import Indicators
+    base = dict(atr_5m=0.6, atr_daily=6.0, vwap=513.0, ema_fast=None, ema_slow=None, or_high=None, or_low=None,
+                or_complete=True, prior_high=None, prior_low=None, prior_close=None, day_high=None, day_low=None,
+                source="test", vwap_upper=515.5, vwap_lower=510.3, er=er, last_bar=bar)
+    base.update(kw)
+    return Indicators(**base)
+
+
+def test_range_fade_long_at_put_wall_and_band():
+    from gexbot.setups import range_fade
+    bar = {"time": 1, "open": 510.2, "high": 510.9, "low": 509.95, "close": 510.8}
+    st = range_fade("QQQ", 510.8, _levels(), _ind(bar), CFG)
+    assert st and st.side == "LONG" and st.grade == "A"
+    assert st.stop < 509.95 and st.target == 513.0 and st.rr >= 1.5
+
+
+def test_no_range_fade_in_negative_gamma_or_trend():
+    from gexbot.setups import range_fade
+    bar = {"time": 1, "open": 510.2, "high": 510.9, "low": 509.95, "close": 510.8}
+    assert range_fade("QQQ", 510.8, _levels(regime="negative"), _ind(bar), CFG) is None
+    assert range_fade("QQQ", 510.8, _levels(), _ind(bar, er=0.8), CFG) is None   # trending, not chop
+
+
+def test_range_fade_short_at_upper_band():
+    from gexbot.setups import range_fade
+    bar = {"time": 1, "open": 515.6, "high": 515.8, "low": 515.0, "close": 515.1}
+    st = range_fade("QQQ", 515.1, _levels(), _ind(bar), CFG)
+    assert st and st.side == "SHORT" and st.grade == "B" and st.target == 513.0
+
+
+def test_efficiency_ratio():
+    from gexbot.bars import efficiency_ratio
+    assert efficiency_ratio(pd.Series([1, 2, 3, 4, 5, 6, 7.0]), 6) == 1.0
+    assert efficiency_ratio(pd.Series([1, 2, 1, 2, 1, 2, 1.0]), 6) == 0.0
+
+
+def test_range_mode_is_sticky_until_the_day_changes_character():
+    from types import SimpleNamespace as NS
+    bot = Bot(CFG, {}, theta=MockTheta(mock_now), bars=None, clock=mock_now)
+    lv = _levels()
+    snap = lambda er, on, spot=513.0, lvl=lv: NS(symbol="QQQ", asof=mock_now(), spot=spot, levels=lvl,
+                                                 ind=NS(er=er), range_on=on)
+    assert bot.range_sticky(snap(0.2, True)) is True
+    assert bot.range_sticky(snap(0.45, False)) is True          # a little drift doesn't flip it off
+    assert bot.range_sticky(snap(0.3, False, lvl=_levels(regime="negative"))) is True  # hovering at the flip
+    assert bot.range_sticky(snap(0.7, False)) is False          # a real trend does
+    assert bot.range_sticky(snap(0.2, True)) is True
+    assert bot.range_sticky(snap(0.3, False, spot=526.0)) is False   # broke above the call wall

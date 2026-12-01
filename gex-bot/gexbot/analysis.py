@@ -9,6 +9,7 @@ from .bars import Indicators, compute_indicators
 from .bias import Read, score
 from .chain import build_chain
 from .gex import GexLevels, compute_levels
+from .setups import Setup, range_fade, range_regime
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,8 @@ class Snapshot:
     cfg_fast: int = 9
     cfg_slow: int = 21
     warnings: list = field(default_factory=list)
+    range_on: bool = False
+    setup: Setup | None = None
 
 
 def analyze(symbol: str, theta, bars, spot_bars, cfg: dict, now: datetime) -> Snapshot:
@@ -49,4 +52,6 @@ def analyze(symbol: str, theta, bars, spot_bars, cfg: dict, now: datetime) -> Sn
         warnings.append("spot from put-call parity")
     b = cfg["bars"]
     return Snapshot(symbol=symbol, spot=chain.spot, levels=levels, ind=ind, read=read, asof=now,
-                    cfg_fast=b.get("ema_fast", 9), cfg_slow=b.get("ema_slow", 21), warnings=warnings)
+                    cfg_fast=b.get("ema_fast", 9), cfg_slow=b.get("ema_slow", 21), warnings=warnings,
+                    range_on=range_regime(chain.spot, levels, ind, cfg),
+                    setup=range_fade(symbol, chain.spot, levels, ind, cfg))

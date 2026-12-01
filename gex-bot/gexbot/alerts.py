@@ -31,7 +31,8 @@ def tv_paste(s: Snapshot) -> str:
     cw = f"{lv.call_wall:g}" if lv.call_wall else "0"
     pw = f"{lv.put_wall:g}" if lv.put_wall else "0"
     fl = f"{lv.flip:.2f}" if lv.flip else "0"
-    return f"{cw},{pw},{fl}"
+    sign = "1" if lv.regime == "positive" else "-1"
+    return f"{cw},{pw},{fl},{sign}"
 
 
 def format_open(snaps: list[Snapshot]) -> str:
@@ -41,7 +42,8 @@ def format_open(snaps: list[Snapshot]) -> str:
         lv = s.levels
         lines += [
             "",
-            f"{s.symbol} ${s.spot:.2f}  gamma {lv.regime.upper()} ({money(lv.net_gex)} per 1%)",
+            f"{s.symbol} ${s.spot:.2f}  gamma {lv.regime.upper()} ({money(lv.net_gex)} per 1%): "
+            + ("range odds up, fade the walls" if lv.regime == "positive" else "trend odds up, trade breaks"),
             f"Call wall {p(lv.call_wall, 0)} | Put wall {p(lv.put_wall, 0)} | Flip {p(lv.flip)}",
             f"TV paste: {tv_paste(s)}",
         ]
@@ -71,11 +73,27 @@ def format_snapshot(s: Snapshot, header: str | None = None) -> str:
         t2 = f", T2 {p(r.t2)}" if r.t2 else ""
         verb = "Long" if r.bias == "LONG" else "Short"
         lines.append(f"{verb} zone {p(r.entry)} | stop {p(r.stop)} | T1 {p(r.t1)}{t2}")
+    if s.range_on:
+        lines.append(f"RANGE DAY: fade {p(ind.vwap_lower)} / {p(ind.vwap_upper)} (VWAP bands) back to VWAP {p(ind.vwap)}"
+                     f" | chop {ind.er:.2f}")
     lines.append(r.playbook)
     lines.append(f"TV paste: {tv_paste(s)}")
     if s.warnings:
         lines.append("⚠️ " + "; ".join(s.warnings))
     return "\n".join(lines)
+
+
+def format_setup(s: Snapshot) -> str:
+    st = s.setup
+    tagged = " + ".join(f"{n} {x:.2f}" for n, x in st.tagged)
+    emoji = "🎯" if st.grade == "A" else "📍"
+    return "\n".join([
+        f"{emoji} {st.grade} SETUP: RANGE FADE {st.side} {s.symbol}  ${s.spot:.2f}",
+        f"Tagged {tagged} and rejected (5m close back inside)",
+        f"Entry ~{st.entry:.2f} | stop {st.stop:.2f} | target VWAP {st.target:.2f} | R:R {st.rr:.1f}",
+        f"Why: positive gamma ({money(s.levels.net_gex)} per 1%), chop {s.ind.er:.2f}, inside the walls "
+        f"{p(s.levels.put_wall, 0)}-{p(s.levels.call_wall, 0)}",
+    ])
 
 
 class Telegram:

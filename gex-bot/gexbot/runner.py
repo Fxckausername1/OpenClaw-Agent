@@ -5,7 +5,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from .alerts import Telegram, format_open, format_snapshot
+from .alerts import Telegram, format_open, format_setup, format_snapshot
 from .analysis import Snapshot, analyze
 from .bars import SpotBars, YahooBars
 from .theta import ThetaClient, ThetaError
@@ -29,6 +29,9 @@ class Bot:
         self.cooldowns: dict[tuple[str, str], datetime] = {}
         self.morning_sent_on = None
         self.open_sent_on = None
+        self.setup_bars: dict[tuple[str, str], object] = {}
+        self.range_state: dict[tuple[str, object], bool] = {}
+        self.flip_side: dict[str, bool] = {}   # last side clearly above/below the flip (outside the dead zone)
         self.last_summary: datetime | None = None
         self.theta_down_since: datetime | None = None
         self.wall_armed: dict[tuple[str, str], bool] = {}
@@ -60,11 +63,19 @@ class Bot:
         for sym, s in snaps.items():
             events = self.events(self.last.get(sym), s)
             flipped = self.confirm_bias(sym, s.read.bias)
-            if flipped and a.get("on_bias_change", True):
+            # only a move INTO a lean is actionable; dropping back to CHOP isn't worth a ping
+            if flipped and flipped[1] != "CHOP" and a.get("on_bias_change", True):
                 events.insert(0, ("bias", f"{sym} bias {flipped[0]} → {flipped[1]}"))
+            if self.range_sticky(s) and a.get("quiet_in_range", True):
+                # in chop, bias and flip crosses whipsaw: keep only wall touches (+ range setups below)
+                events = [e for e in events if e[0] in ("call_wall", "put_wall")]
+            st = s.setup
+            if st and a.get("on_range_setup", True) and self.setup_bars.get((sym, st.side)) != st.bar_time \
+                    and self._cooldown_ok(sym, f"setup_{st.side}", now):
+                self.setup_bars[(sym, st.side)] = st.bar_time
+                self.tg.send(format_setup(s))
             for kind, text in events:
-                # confirmed bias changes always go out; level touches/crosses respect the cooldown
-                if kind == "bias" or self._cooldown_ok(sym, kind, now):
+                if self._cooldown_ok(sym, kind, now):
                     self.tg.send(format_snapshot(s, header=f"⚡ {text}"))
             self.last[sym] = s
 
@@ -90,8 +101,11 @@ class Bot:
             return []
         out = []
         p, c = prev.read, cur.read
-        if a.get("on_flip_cross", True) and p.above_flip is not None and c.above_flip is not None \
-                and p.above_flip != c.above_flip:
+        last_side = self.flip_side.get(cur.symbol)
+        if c.above_flip is not None:
+            self.flip_side[cur.symbol] = c.above_flip
+        if a.get("on_flip_cross", True) and last_side is not None and c.above_flip is not None \
+                and last_side != c.above_flip:
             side = "above" if c.above_flip else "below"
             out.append(("flip", f"{cur.symbol} crossed {side} the gamma flip {cur.levels.flip:.2f}"))
         if a.get("on_wall_touch", True):
@@ -103,6 +117,20 @@ class Bot:
                 and p.above_vwap != c.above_vwap:
             out.append(("vwap", f"{cur.symbol} crossed {'above' if c.above_vwap else 'below'} VWAP"))
         return out
+
+    def range_sticky(self, s: Snapshot) -> bool:
+        """Range mode turns on when chop + positive gamma show up, and stays on until the day
+        really changes character (gamma flips negative, price leaves the walls, or it trends)."""
+        key = (s.symbol, s.asof.date())
+        on = self.range_state.get(key, False)
+        lv, ind = s.levels, s.ind
+        broke = bool((lv.call_wall and s.spot > lv.call_wall) or (lv.put_wall and s.spot < lv.put_wall))
+        if s.range_on:
+            on = True
+        elif on and (broke or (ind.er is not None and ind.er > self.cfg.get("range", {}).get("exit_er", 0.6))):
+            on = False
+        self.range_state[key] = on
+        return on
 
     def _wall_event(self, cur: Snapshot, kind: str, wall: float | None, touching: bool) -> bool:
         """Alert on a wall touch once, then re-arm only after price moves 1 ATR(5m) away from it."""

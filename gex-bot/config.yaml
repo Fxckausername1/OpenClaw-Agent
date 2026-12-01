@@ -27,16 +27,30 @@ bars:
   ema_slow: 21
 
 bias:
+  flip_band_atr: 0.25   # within this many 5m ATRs of the flip = "on the flip": no vote, no cross alert
   long_threshold: 2.5
   short_threshold: -2.5
   wall_touch_atr: 0.5   # "at the wall" = within this many 5m ATRs
   stop_atr: 0.5         # suggested stop distance in 5m ATRs
   target_atr: 1.0       # T1 distance in 5m ATRs
 
+range:
+  enabled: true       # range-day fades (positive gamma + chop): fade VWAP bands / GEX walls back to VWAP
+  er_bars: 6          # chop measured over the last 6 five-minute bars (30 min)
+  max_er: 0.35        # efficiency ratio at or below this = choppy enough to call it a range
+  exit_er: 0.6        # once in range mode, stay there until the tape trends this hard (or gamma/walls break)
+  band_mult: 1.0      # VWAP band width in standard deviations (same as the indicator's Band Multiplier)
+  tag_atr: 0.25       # how close counts as tagging a level, in 5m ATRs
+  stop_atr: 0.25      # stop this far beyond the tagged level / bar extreme
+  min_rr: 1.5         # skip setups paying less than 1.5x the risk to VWAP
+  min_risk_atr: 0.5   # risk is at least half a 5m ATR, so a tiny stop can't fake a big R:R
+
 alerts:
   open_levels_time: "09:31"      # ET, GEX levels + TradingView paste line at the bell ("" = off)
   morning_levels_time: "09:46"   # ET, full read after the opening range is set
-  on_bias_change: true
+  on_range_setup: true           # A/B range-fade setups (A = VWAP band + GEX wall together)
+  on_bias_change: true           # only when a lean starts (to LONG or SHORT), not back to CHOP
+  quiet_in_range: true           # on range days, mute bias/flip alerts; walls + range setups only
   bias_confirm_polls: 3          # bias must hold this many polls in a row before it alerts
   on_flip_cross: true
   on_wall_touch: true

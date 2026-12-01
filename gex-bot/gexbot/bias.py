@@ -42,10 +42,14 @@ def score(symbol: str, spot: float, lv: GexLevels, ind: Indicators, cfg: dict) -
         votes["ema"] = 1.0 if ind.ema_fast > ind.ema_slow else -1.0
     if ind.or_complete and ind.or_high is not None and ind.or_low is not None:
         votes["opening_range"] = 1.0 if spot > ind.or_high else (-1.0 if spot < ind.or_low else 0.0)
-    if lv.flip is not None:
-        votes["gamma_flip"] = 1.0 if spot > lv.flip else -1.0
-
     atr5 = ind.atr_5m or (ind.atr_daily / 8 if ind.atr_daily else None)
+    # dead zone around the flip: price hovering on it is neither side (stops vote/alert whipsaw)
+    band = b.get("flip_band_atr", 0.25) * atr5 if atr5 else 0.0
+    side = None
+    if lv.flip is not None:
+        side = True if spot > lv.flip + band else (False if spot < lv.flip - band else None)
+        votes["gamma_flip"] = 0.0 if side is None else (1.0 if side else -1.0)
+
     touch = (b.get("wall_touch_atr", 0.5) * atr5) if atr5 else None
     at_cw = bool(touch and lv.call_wall and abs(spot - lv.call_wall) <= touch)
     at_pw = bool(touch and lv.put_wall and abs(spot - lv.put_wall) <= touch)
@@ -66,7 +70,7 @@ def score(symbol: str, spot: float, lv: GexLevels, ind: Indicators, cfg: dict) -
 
     r = Read(symbol=symbol, spot=spot, bias=bias, score=total, max_score=max_score, regime=lv.regime,
              votes=votes, at_call_wall=at_cw, at_put_wall=at_pw,
-             above_flip=(spot > lv.flip) if lv.flip is not None else None,
+             above_flip=side,
              above_vwap=(spot > ind.vwap) if ind.vwap is not None else None)
     r.playbook = _playbook(r, lv)
     _levels(r, lv, ind, atr5, b)

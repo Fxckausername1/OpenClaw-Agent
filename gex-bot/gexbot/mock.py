@@ -26,14 +26,16 @@ def weekdays_from(d: date, n: int) -> list[date]:
 
 
 class MockTheta:
-    def __init__(self, clock, seed: int = 7):
+    def __init__(self, clock, seed: int = 7, range_day: bool = False):
         self.clock = clock
         self.rng = np.random.default_rng(seed)
         self.spot = dict(BASE)
+        self.revert = 0.08 if range_day else 0.0   # pull back toward the open each minute = range day
 
     def step(self):
         for s in self.spot:
             self.spot[s] *= 1 + self.rng.normal(0, 0.0007)
+            self.spot[s] += self.revert * (BASE[s] - self.spot[s])
 
     def _chain(self, symbol: str) -> pd.DataFrame:
         now = self.clock()

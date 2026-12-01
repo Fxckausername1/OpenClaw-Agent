@@ -35,6 +35,10 @@ class Indicators:
     day_high: float | None
     day_low: float | None
     source: str
+    vwap_upper: float | None = None   # VWAP + band_mult standard deviations (volume-weighted)
+    vwap_lower: float | None = None
+    er: float | None = None           # efficiency ratio, last er_bars bars: ~0 = chop, 1 = straight line
+    last_bar: dict | None = None      # last COMPLETED intraday bar: time/open/high/low/close
 
 
 def atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
@@ -46,10 +50,28 @@ def atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
 
 
 def session_vwap(today: pd.DataFrame) -> float | None:
+    return vwap_bands(today)[0]
+
+
+def vwap_bands(today: pd.DataFrame, mult: float = 1.0) -> tuple[float | None, float | None, float | None]:
+    """Session VWAP and volume-weighted standard-deviation bands (same math as the Pine indicator)."""
     if today.empty or "Volume" not in today or today["Volume"].sum() <= 0:
-        return None
+        return None, None, None
     tp = (today["High"] + today["Low"] + today["Close"]) / 3
-    return float((tp * today["Volume"]).sum() / today["Volume"].sum())
+    v = today["Volume"]
+    vw = float((tp * v).sum() / v.sum())
+    var = max(float((tp * tp * v).sum() / v.sum()) - vw * vw, 0.0)
+    dev = var ** 0.5
+    return vw, vw + mult * dev, vw - mult * dev
+
+
+def efficiency_ratio(closes: pd.Series, n: int) -> float | None:
+    """Kaufman efficiency ratio: net move / total path. Low = back-and-forth (range), high = trending."""
+    if len(closes) < n + 1:
+        return None
+    c = closes.iloc[-(n + 1):]
+    path = c.diff().abs().sum()
+    return float(abs(c.iloc[-1] - c.iloc[0]) / path) if path > 0 else 0.0
 
 
 def compute_indicators(intraday: pd.DataFrame, daily: pd.DataFrame, spot: float, now: datetime,
@@ -59,7 +81,9 @@ def compute_indicators(intraday: pd.DataFrame, daily: pd.DataFrame, spot: float,
     or_min = b.get("opening_range_minutes", 15)
 
     atr5 = ema_f = ema_s = vwap = orh = orl = dh = dl = None
+    vw_up = vw_lo = er = last_bar = None
     or_done = False
+    rcfg = cfg.get("range", {})
     if intraday is not None and not intraday.empty:
         bars = intraday.copy()
         # overlay live spot on the last bar so indicators aren't stale
@@ -73,7 +97,12 @@ def compute_indicators(intraday: pd.DataFrame, daily: pd.DataFrame, spot: float,
             ema_s = float(bars["Close"].ewm(span=slow, adjust=False).mean().iloc[-1])
         today = bars[bars.index.date == now.date()]
         if not today.empty:
-            vwap = session_vwap(today)
+            vwap, vw_up, vw_lo = vwap_bands(today, rcfg.get("band_mult", 1.0))
+            er = efficiency_ratio(today["Close"], rcfg.get("er_bars", 6))
+            if len(today) >= 2:
+                lb = today.iloc[-2]
+                last_bar = {"time": today.index[-2], "open": float(lb["Open"]), "high": float(lb["High"]),
+                            "low": float(lb["Low"]), "close": float(lb["Close"])}
             dh, dl = float(today["High"].max()), float(today["Low"].min())
             open_dt = datetime.combine(now.date(), RTH_OPEN, tzinfo=ET)
             or_end = open_dt + timedelta(minutes=or_min)
@@ -92,7 +121,8 @@ def compute_indicators(intraday: pd.DataFrame, daily: pd.DataFrame, spot: float,
 
     return Indicators(atr_5m=atr5, atr_daily=atr_d, vwap=vwap, ema_fast=ema_f, ema_slow=ema_s,
                       or_high=orh, or_low=orl, or_complete=or_done, prior_high=ph, prior_low=pl,
-                      prior_close=pc, day_high=dh, day_low=dl, source=source)
+                      prior_close=pc, day_high=dh, day_low=dl, source=source,
+                      vwap_upper=vw_up, vwap_lower=vw_lo, er=er, last_bar=last_bar)
 
 
 def _clean(df: pd.DataFrame) -> pd.DataFrame:
